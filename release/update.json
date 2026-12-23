@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "product": "SplitVpn",
+  "version": "0.21.3",
+  "tag": "v0.21.3",
+  "releasedUtc": "2026-12-23T20:49:06Z",
+  "expiresUtc": "2027-02-21T20:49:06Z",
+  "package": {
+    "fileName": "SplitVpn-0.21.3.msi",
+    "size": 75432613,
+    "sha256": "aacc5e36600c79326edd98c03e14001dfdf087ef580f46eaeb58097f836350f9",
+    "urls": [
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/download/v0.21.3/SplitVpn-0.21.3.msi",
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/latest/download/SplitVpn-0.21.3.msi"
+    ]
+  },
+  "notes": "В версии 0.21.3 исправлены ошибки, найденные при проверке программы: сужен прямой путь к VPN-серверу, подключение само восстанавливается после временного отказа по сертификату, а доска маршрутов предупреждает, если трафик пойдёт мимо VPN. Изменился порядок правил с равным приоритетом: сеть \"через VPN\" теперь важнее сайта \"Напрямую\".",
+  "notesUrl": "https://github.com/larinevgenij41-lab/split-vpn/releases/tag/v0.21.3",
+  "kid": "sv-2026-09-2"
+}
