@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "product": "SplitVpn",
+  "version": "0.21.4",
+  "tag": "v0.21.4",
+  "releasedUtc": "2026-12-26T15:40:36Z",
+  "expiresUtc": "2027-02-24T15:40:36Z",
+  "package": {
+    "fileName": "SplitVpn-0.21.4.msi",
+    "size": 75416086,
+    "sha256": "f5c8a50b1d122ce2485b6df7456e5353633a814a164d1e6019b081118dcacd1e",
+    "urls": [
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/download/v0.21.4/SplitVpn-0.21.4.msi",
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/latest/download/SplitVpn-0.21.4.msi"
+    ]
+  },
+  "notes": "В версии 0.21.4 исправлено восстановление DNS и маршрутов после отключения VPN. Если файлы списка адресов потеряны, служба использует предыдущую исправную версию. Исправлены вход в AnyConnect с большим списком групп, снятие прокси шлюза и выключение профиля из командной строки.",
+  "notesUrl": "https://github.com/larinevgenij41-lab/split-vpn/releases/tag/v0.21.4",
+  "kid": "sv-2026-09-2"
+}
