@@ -15,6 +15,41 @@ public sealed class CliAuditNov24Tests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     [Fact]
+    public async Task Outage_CancellationDuringProbeStopsFurtherChecks()
+    {
+        using var source = new CancellationTokenSource();
+        var probes = 0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            SplitScenario.WaitForOutageAsync(TimeSpan.FromSeconds(3), () =>
+            {
+                probes++;
+                source.Cancel();
+                return Task.CompletedTask;
+            }, source.Token));
+        Assert.Equal(1, probes);
+    }
+
+    [Fact]
+    public void NonNegativeOptions_DefaultOnlyWhenAbsent()
+    {
+        Assert.Equal(50, new CliArgs([]).NonNegativeIntOption("--last", 50));
+        Assert.Equal(0, new CliArgs(["--last", "0"]).NonNegativeIntOption("--last", 50));
+        Assert.Equal(20, new CliArgs(["--outage-seconds", "20"]).NonNegativeIntOption("--outage-seconds", 30));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("2147483648")]
+    [InlineData("oops")]
+    public async Task NonNegativeOptions_InvalidInputIsUsageError(string raw)
+    {
+        var eventsError = await Assert.ThrowsAsync<ArgumentException>(() => ServiceCommands.EventsAsync(new CliArgs(["--last", raw])));
+        Assert.Equal(2, CliExit.ForException(eventsError).Code);
+        var outageError = Assert.Throws<ArgumentException>(() => new CliArgs(["--outage-seconds", raw]).NonNegativeIntOption("--outage-seconds", 30));
+        Assert.Equal(2, CliExit.ForException(outageError).Code);
+    }
+
+    [Fact]
     public void UsageErrorsMapToCodeTwo()
     {
         Assert.Equal(2, CliExit.ForException(new ArgumentException("Требуется значение параметра --out")).Code);

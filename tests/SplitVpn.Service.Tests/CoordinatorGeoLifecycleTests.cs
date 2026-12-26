@@ -385,6 +385,23 @@ public sealed partial class CoordinatorTests
     }
 
     [Fact]
+    public async Task GeoRepair_NewRevisionRetainsWorkingRollback()
+    {
+        var store = new GeoStore(_world.Paths.Geo);
+        var original = store.LoadState().Active;
+        var bytes = Encoding.UTF8.GetBytes(GeoContent(1));
+        var bad = GeoStore.ComputeId(bytes);
+        store.SaveRevision(bytes, new GeoRevision { Id = bad, SourceId = "custom-url" });
+        store.Activate(bad);
+        File.Delete(Path.Combine(_world.Paths.Geo, "revisions", bad, "list.txt"));
+        var coordinator = await StartGeoAsync(new GeoHttpSource());
+        Assert.True((await ImportViaQueueAsync(coordinator, GeoContent(2))).Ok);
+        Assert.Equal(original, store.LoadState().Previous);
+        Assert.True((await coordinator.HandleRequestAsync(new GeoRollbackRequest(), CancellationToken.None)).Ok);
+        Assert.Equal(original, coordinator.BuildStatus().GeoRevision);
+    }
+
+    [Fact]
     public async Task GeoActivation_StateWriteFailureRestoresPreviousPolicy()
     {
         var coordinator = await StartGeoAsync(new GeoHttpSource());

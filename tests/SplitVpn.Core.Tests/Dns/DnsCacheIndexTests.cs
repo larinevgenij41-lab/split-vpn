@@ -32,6 +32,16 @@ public sealed class DnsCacheIndexTests
     }
 
     [Fact]
+    public void AnyPath_UsesWriteOrderWhenTimestampsTie()
+    {
+        var cache = new DnsCache(new FakeTimeProvider());
+        var question = Put(cache, "host.example", "first", 1);
+        Put(cache, "host.example", "second", 2);
+        Put(cache, "host.example", "first", 3);
+        Assert.Equal([3u], DnsMessage.ReadAddresses(cache.TryGetAnyPath(question, 1)!));
+    }
+
+    [Fact]
     public void AnyPath_SelectsNewestPathAndReplacement()
     {
         var time = new FakeTimeProvider();

@@ -24,6 +24,7 @@ internal static class SplitScenario
 
     public static async Task<int> RunAsync(CliArgs args)
     {
+        var outageSeconds = args.NonNegativeIntOption("--outage-seconds", 30);
         var report = new ScenarioReport("s3-split");
         var profile = ProtoContext.LoadProfile();
         if (!ProtoContext.RequireServiceStopped(report))
@@ -55,7 +56,7 @@ internal static class SplitScenario
             await ProbeReapplyDuringDownloadAsync(report, engine, state);
             CheckPktmon(report, pktmon, state, "в подключённом состоянии");
 
-            await SimulateOutageAsync(report, engine, state, pktmon, args.IntOption("--outage-seconds", 30));
+            await SimulateOutageAsync(report, engine, state, pktmon, outageSeconds);
             if (await ConnectTunnelAsync(report, engine, state, profile, password))
             {
                 var recovered = await ProtoNet.TcpAsync(ProtoNet.ForeignTargets[0], 443, null, ProbeTimeout);
@@ -358,15 +359,30 @@ internal static class SplitScenario
         report.Check("Маршруты /1 исчезли вместе с интерфейсом", anyHalf == 0, $"помеченных /1: {halvesLeft}, на туннеле: {anyHalf}");
         ApplyGroups(report, engine, state, tunnelLuid: null, "обрыв");
 
-        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        var timer = Stopwatch.StartNew();
         await ProbeProtectedWithoutTunnelAsync(report, state, "обрыв");
-        while (DateTime.UtcNow < deadline)
-        {
-            _ = await ProtoNet.TcpAsync(ProtoNet.ForeignTargets[1], 443, null, TimeSpan.FromSeconds(2));
-            await Task.Delay(TimeSpan.FromSeconds(2));
-        }
+        await WaitForOutageAsync(TimeSpan.FromSeconds(seconds) - timer.Elapsed,
+            () => ProtoNet.TcpAsync(ProtoNet.ForeignTargets[1], 443, null, TimeSpan.FromSeconds(2)), CliCancellation.Token);
 
         CheckPktmon(report, pktmon, state, "при обрыве");
+    }
+
+    internal static async Task WaitForOutageAsync(TimeSpan duration, Func<Task> probe, CancellationToken cancellationToken)
+    {
+        var timer = Stopwatch.StartNew();
+        var interval = TimeSpan.FromSeconds(2);
+        while (timer.Elapsed < duration)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await probe();
+            var remaining = duration - timer.Elapsed;
+            if (remaining > TimeSpan.Zero)
+            {
+                await Task.Delay(remaining < interval ? remaining : interval, cancellationToken);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private static async Task CleanupAsync(ScenarioReport report, SplitState state)

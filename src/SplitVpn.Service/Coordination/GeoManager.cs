@@ -149,7 +149,11 @@ internal sealed class GeoManager(ServiceDependencies deps, GeoListKind kind = Ge
         if (settings.DeferOnMetered && deps.IsMeteredNetwork())
         {
             // Фоновая загрузка в лимитной сети откладывается на час; ручная («Проверить сейчас») доступна.
-            Save(state with { NextCheckUtc = deps.Time.GetUtcNow().AddHours(1), LastResult = "Отложено: лимитная сеть." });
+            Save(state with
+            {
+                LastCheckUtc = state.LastCheckUtc > now ? null : state.LastCheckUtc,
+                NextCheckUtc = now.AddHours(1), LastResult = "Отложено: лимитная сеть.",
+            });
             return Task.CompletedTask;
         }
 
@@ -185,7 +189,8 @@ internal sealed class GeoManager(ServiceDependencies deps, GeoListKind kind = Ge
             // эта попытка пропускается, следующая - через час, а не на каждом тике.
             deps.Logger.LogWarning(ex, "{List}: источник списка задан неверно, обновление пропущено", Title);
             var message = "Источник списка задан неверно: " + ex.Message;
-            Save(StoreState with { NextCheckUtc = deps.Time.GetUtcNow().AddHours(1), LastResult = message });
+            var now = deps.Time.GetUtcNow();
+            Save(StoreState with { LastCheckUtc = now, NextCheckUtc = now.AddHours(1), LastResult = message });
             return Task.FromResult(IpcResponse.Failure(IpcErrorCodes.Failed, message));
         }
 
@@ -403,7 +408,8 @@ internal sealed class GeoManager(ServiceDependencies deps, GeoListKind kind = Ge
 
     private async Task<IpcResponse> ActivateAsync(Coordinator coordinator, string revisionId, bool skipReplaced, CancellationToken cancellationToken, GeoValidationResult? prepared = null)
     {
-        var error = await ApplyRevisionAsync(coordinator, revisionId, () => _store.Activate(revisionId, skipReplaced), cancellationToken, prepared);
+        var error = await ApplyRevisionAsync(coordinator, revisionId,
+            () => _store.Activate(revisionId, skipReplaced, _activeDamaged), cancellationToken, prepared);
         return FinishActivation(coordinator, error, "База обновлена.");
     }
 

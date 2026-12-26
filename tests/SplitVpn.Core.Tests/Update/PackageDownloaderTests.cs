@@ -50,6 +50,19 @@ public sealed class PackageDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task DestinationUnavailable_ReportsVerifiedBytesAndRetriesWithoutNetwork()
+    {
+        Directory.CreateDirectory(Package);
+        var result = await Download(new ScriptedHandler(_ => ScriptedHandler.Ok(_body)));
+        Assert.False(result.Success);
+        Assert.Equal(_body.Length, result.Bytes);
+        Directory.Delete(Package);
+        var retried = await Download(new ScriptedHandler(_ => throw new InvalidOperationException()));
+        Assert.True(retried.Success);
+        Assert.True(File.Exists(Package));
+    }
+
+    [Fact]
     public async Task ChecksumMismatch_DiscardsEverything()
     {
         var other = Encoding.UTF8.GetBytes(new string('ч', 4096));
@@ -189,6 +202,37 @@ public sealed class PackageDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task MirrorCanResumeAfterRangeRefusalAndFailedRestart()
+    {
+        await File.WriteAllBytesAsync(Partial, _body[..100], TestContext.Current.CancellationToken);
+        var result = await Download(new ScriptedHandler(request =>
+        {
+            if (request.RequestUri == Primary)
+            {
+                return new HttpResponseMessage(request.Headers.Range is null
+                    ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.RequestedRangeNotSatisfiable);
+            }
+            Assert.Equal(100, request.Headers.Range?.Ranges.Single().From);
+            var reply = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(_body[100..]) };
+            reply.Content.Headers.ContentRange = new ContentRangeHeaderValue(100, _body.Length - 1, _body.Length);
+            return reply;
+        }));
+        Assert.True(result.Success);
+    }
+
+    [Fact]
+    public async Task UnusableFullResponsesPreserveLongerPartial()
+    {
+        await File.WriteAllBytesAsync(Partial, _body[..100], TestContext.Current.CancellationToken);
+        var result = await Download(new ScriptedHandler(request => ScriptedHandler.Ok(
+            request.RequestUri == Primary ? new byte[_body.Length + 1] : new byte[30])));
+        Assert.False(result.Success);
+        Assert.Equal(100, result.Bytes);
+        Assert.False(result.PartialDiscarded);
+        Assert.Equal(_body[..100], await File.ReadAllBytesAsync(Partial, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task RangeNotSatisfiable_StartsOver()
     {
         await File.WriteAllBytesAsync(Partial, _body[..100], TestContext.Current.CancellationToken);
@@ -218,6 +262,17 @@ public sealed class PackageDownloaderTests : IDisposable
 
         Assert.True(result.Success);
         Assert.Equal(Mirror, result.Url);
+    }
+
+    [Fact]
+    public async Task RateLimitBeforePartialMirror_ReportsActualProgress()
+    {
+        var result = await Download(new ScriptedHandler(request => request.RequestUri == Primary
+            ? new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            : ScriptedHandler.Ok(_body[..100])));
+        Assert.Equal(FetchFailure.RateLimited, result.Failure);
+        Assert.Equal(100, result.Bytes);
+        Assert.Equal(result.Bytes, new FileInfo(Partial).Length);
     }
 
     /// <summary>Ограничение частоты у всех источников: зеркала перебраны, срок повтора берётся из ответа.</summary>

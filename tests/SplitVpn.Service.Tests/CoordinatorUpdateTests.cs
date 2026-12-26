@@ -138,6 +138,23 @@ public sealed partial class CoordinatorTests
     }
 
     [Fact]
+    public async Task MeteredAfterClockCorrection_DeferralDoesNotSlideOnEveryTick()
+    {
+        var now = _world.Time.GetUtcNow();
+        var future = now.AddDays(2);
+        new UpdateStore(_world.Paths.Update).SaveState(new UpdateState { LastCheckUtc = future, NextCheckUtc = future });
+        var geo = new SplitVpn.Core.Geo.GeoStore(_world.Paths.Geo);
+        geo.SaveState(geo.LoadState() with { LastCheckUtc = future, NextCheckUtc = future });
+        _world.Metered = true;
+        var coordinator = await UpdatingAsync(new UpdateSource(Manifest()));
+        await TickAsync(coordinator);
+        _world.Time.Advance(TimeSpan.FromMinutes(2));
+        await TickAsync(coordinator);
+        Assert.Equal(now.AddHours(1), Status(coordinator).NextCheckUtc);
+        Assert.Equal(now.AddHours(1), geo.LoadState().NextCheckUtc);
+    }
+
+    [Fact]
     public async Task Tick_DefersOnMeteredNetwork()
     {
         var source = new UpdateSource(Manifest());
@@ -681,6 +698,22 @@ public sealed partial class CoordinatorTests
 
         Assert.Equal(UpdatePhase.Idle, Status(coordinator).Phase);
         Assert.Contains(coordinator.BuildStatus().Warnings, w => w.Code == "data-corrupt");
+    }
+
+    [Fact]
+    public async Task InvalidStoredUrls_DoNotLeaveDownloadRunning()
+    {
+        new UpdateStore(_world.Paths.Update).SaveState(new UpdateState
+        {
+            Phase = UpdatePhase.Available, AvailableVersion = "0.9.0", PackageSize = Package.Length,
+            PackageFileName = "SplitVpn-0.9.0.msi", PackageSha256 = PackageHash, PackageUrls = ["invalid"],
+        });
+        var coordinator = await UpdatingAsync(new UpdateSource(Manifest()));
+        var download = coordinator.HandleRequestAsync(new DownloadUpdateRequest("0.9.0"), CancellationToken.None);
+        await PumpAsync(coordinator, download);
+        Assert.True((await download).Ok);
+        Assert.Equal(UpdatePhase.Available, Status(coordinator).Phase);
+        Assert.Contains("адресов установщика", Status(coordinator).LastResult);
     }
 
     [Fact]

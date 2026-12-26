@@ -38,6 +38,7 @@ public sealed class DnsCache
     private readonly int _capacity;
     private readonly Lock _lock = new();
     private long _generation;
+    private long _writeSequence;
 
     public DnsCache(TimeProvider time, int capacity = 10_000)
     {
@@ -71,9 +72,12 @@ public sealed class DnsCache
             var now = Now();
             RemoveExpiredPins(now);
             var key = Normalize(name);
-            // Временный запрос к тому же узлу не сокращает жизнь закрепления VPN-сервера.
-            var permanent = lifetime is null || (_pinned.TryGetValue(key, out var existing) && existing.ExpiresAt is null);
-            _pinned[key] = new PinnedEntry(addresses.ToArray(), permanent ? null : now + lifetime!.Value);
+            // Ответ для временного узла не должен навсегда заменить открытые адреса сервера другого сеанса.
+            if (lifetime is not null && _pinned.TryGetValue(key, out var existing) && existing.ExpiresAt is null)
+            {
+                return;
+            }
+            _pinned[key] = new PinnedEntry(addresses.ToArray(), now + lifetime);
         }
     }
 
@@ -293,7 +297,7 @@ public sealed class DnsCache
                 EvictIfFull();
             }
 
-            var entry = new Entry(response.ToArray(), _time.GetTimestamp(), lifetime, _writeOrder.AddLast(key));
+            var entry = new Entry(response.ToArray(), _time.GetTimestamp(), ++_writeSequence, lifetime, _writeOrder.AddLast(key));
             _entries[key] = entry;
             var questionKey = (key.Item1, key.Type, flags);
             if (!_byQuestion.TryGetValue(questionKey, out var paths))
@@ -344,7 +348,8 @@ public sealed class DnsCache
             var now = _time.GetTimestamp();
             foreach (var candidate in paths.Values)
             {
-                if ((!found || candidate.Stored >= entry.Stored) && _time.GetElapsedTime(candidate.Stored, now) <= candidate.Lifetime + MaxStaleAge)
+                // Несколько ответов могут прийти за один такт часов. Перезапись не меняет порядок ключей словаря.
+                if ((!found || candidate.Sequence > entry.Sequence) && _time.GetElapsedTime(candidate.Stored, now) <= candidate.Lifetime + MaxStaleAge)
                 {
                     entry = candidate;
                     found = true;
@@ -447,7 +452,7 @@ public sealed class DnsCache
         }
     }
 
-    private readonly record struct Entry(byte[] Response, long Stored, TimeSpan Lifetime,
+    private readonly record struct Entry(byte[] Response, long Stored, long Sequence, TimeSpan Lifetime,
         LinkedListNode<(string Name, ushort Type, DnsQueryFlags Flags, string Context)> Order);
 
     private readonly record struct PinnedEntry(IReadOnlyList<uint> Addresses, TimeSpan? ExpiresAt);

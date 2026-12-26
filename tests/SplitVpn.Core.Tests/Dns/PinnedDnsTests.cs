@@ -57,8 +57,11 @@ public sealed class PinnedDnsTests
         var time = new FakeTimeProvider();
         var cache = new DnsCache(time);
         cache.Pin("vpn.example", [1u]);
-        cache.Pin("vpn.example", [1u], TimeSpan.FromMinutes(1));
+        cache.Pin("VPN.Example.", [2u], TimeSpan.FromMinutes(1));
+        Assert.True(cache.TryGetPinned("vpn.example", out var current));
+        Assert.Equal([1u], current);
         time.Advance(TimeSpan.FromDays(1));
-        Assert.True(cache.TryGetPinned("vpn.example", out _));
+        Assert.True(cache.TryGetPinned("vpn.example", out var retained));
+        Assert.Equal([1u], retained);
     }
 }

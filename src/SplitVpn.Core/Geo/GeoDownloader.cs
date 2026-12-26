@@ -145,6 +145,11 @@ public sealed class GeoDownloader
             return new GeoFetchResult { Status = GeoFetchStatus.NotModified, Url = url, ETag = response.Headers.ETag?.ToString() };
         }
 
+        if (response.StatusCode == HttpStatusCode.PartialContent || response.Content.Headers.ContentRange is not null)
+        {
+            return Failed(url, new FetchProblem(FetchFailure.HttpError, "Источник вернул только часть списка сетей."));
+        }
+
         var content = await HttpBody.ReadLimitedAsync(response.Content, _maxBytes, token);
         if (content is null)
         {

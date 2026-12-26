@@ -168,7 +168,8 @@ public sealed class PackageDownloader(HttpClient client, TimeSpan? idleTimeout =
         }
 
         var failed = rateLimited ?? last ?? new PackageDownloadResult { Failure = FetchFailure.Network, Message = "Не задан адрес установщика." };
-        return failed with { HashMismatch = mismatch };
+        // Причину и срок повтора берём у ограничившего запросы сервера, состояние файла — после последнего зеркала.
+        return failed with { HashMismatch = mismatch, Bytes = PartialLength(partialPath), PartialDiscarded = last?.PartialDiscarded == true };
 
         async Task<PackageDownloadResult> DownloadFromSourceAsync(Uri url, bool resume)
         {
@@ -188,7 +189,15 @@ public sealed class PackageDownloader(HttpClient client, TimeSpan? idleTimeout =
 
                 if (string.Equals(actual, expectedSha256, StringComparison.Ordinal))
                 {
-                    File.Move(partialPath, packagePath, overwrite: true);
+                    try
+                    {
+                        File.Move(partialPath, packagePath, overwrite: true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Установщик может удерживать прежний файл. Уже проверенная загрузка пригодна для повтора.
+                        return Failed(url, DescribeWriteFailure(ex, url), PartialLength(partialPath));
+                    }
                     return fetched with { Bytes = expectedSize };
                 }
 
@@ -265,7 +274,8 @@ public sealed class PackageDownloader(HttpClient client, TimeSpan? idleTimeout =
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, idle.Token);
             if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existing > 0)
             {
-                TryDelete(partialPath);
+                // Пока полный ответ не получен, прежний файл пригоден для докачки с другого зеркала.
+                response.Dispose();
                 return await FetchAsync(url, partialPath, expectedSize, progress, allowResume: false, deadline, cancellationToken);
             }
 
@@ -288,7 +298,7 @@ public sealed class PackageDownloader(HttpClient client, TimeSpan? idleTimeout =
             {
                 if (!append) { return Failed(url, new FetchProblem(FetchFailure.Network, "Некорректный диапазон установщика."), existing); }
                 // Часть начинается не там, где кончился файл: дописывание испортило бы его. Качаем заново.
-                TryDelete(partialPath);
+                response.Dispose();
                 return await FetchAsync(url, partialPath, expectedSize, progress, allowResume: false, deadline, cancellationToken);
             }
 
@@ -298,10 +308,18 @@ public sealed class PackageDownloader(HttpClient client, TimeSpan? idleTimeout =
                 && response.Headers.AcceptRanges.Any(r => string.Equals(r, "bytes", StringComparison.OrdinalIgnoreCase))));
 
             var written = append ? existing : 0;
-            if (response.Content.Headers.ContentLength is { } length && written + length > expectedSize)
+            if (response.Content.Headers.ContentLength is { } length)
             {
-                TryDelete(partialPath);
-                return Failed(url, new FetchProblem(FetchFailure.TooLarge, "Размер установщика не совпал с манифестом."), 0, discarded: true);
+                // Заголовок известен до перезаписи. Короткий ответ на запрос целого файла не должен терять прогресс.
+                var saved = append ? existing : PartialLength(partialPath);
+                if (length > expectedSize - written)
+                {
+                    return Failed(url, new FetchProblem(FetchFailure.TooLarge, "Размер установщика не совпал с манифестом."), saved);
+                }
+                if (!append && saved > 0 && length <= saved)
+                {
+                    return Failed(url, new FetchProblem(FetchFailure.Network, "Источник вернул неполный установщик."), saved);
+                }
             }
 
             written = await WriteAsync(response, partialPath, append, written, expectedSize, progress, idle, cancellationToken);

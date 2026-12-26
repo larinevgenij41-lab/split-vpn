@@ -17,6 +17,7 @@ public sealed class AnyConnectGatewayBoundaryTests
     [InlineData("avpn.example.org:65535", "avpn.example.org", 65535, "")]
     [InlineData("avpn.example.org:08443", "avpn.example.org", 8443, "")]
     [InlineData("avpn.example.org/a/b", "avpn.example.org", 443, "a/b")]
+    [InlineData("avpn.example.org/a@b", "avpn.example.org", 443, "a@b")]
     [InlineData("avpn.example.org/", "avpn.example.org", 443, "")]
     [InlineData("avpn.example.org/группа", "avpn.example.org", 443, "%D0%B3%D1%80%D1%83%D0%BF%D0%BF%D0%B0")]
     [InlineData("255.255.255.255", "255.255.255.255", 443, "")]
@@ -50,6 +51,11 @@ public sealed class AnyConnectGatewayBoundaryTests
     [InlineData("avpn.example.org\u3000")]
     [InlineData("avpn.example.org\n/staff")]
     [InlineData("avpn.example.org:0")]
+    [InlineData("avpn.example.org:")]
+    [InlineData("avpn.example.org:/staff")]
+    [InlineData("https://@avpn.example.org")]
+    [InlineData("avpn.example.org/staff\\a")]
+    [InlineData("avpn.example.org/staff\0")]
     [InlineData("avpn.example.org:65536")]
     [InlineData("avpn.example.org:-1")]
     [InlineData("avpn.example.org:abc")]
@@ -66,6 +72,12 @@ public sealed class AnyConnectGatewayBoundaryTests
     [InlineData("https://")]
     [InlineData("://avpn.example.org")]
     public void Rejects(string? text) => Assert.False(AnyConnectGateway.TryParse(text, out _));
+
+    [Fact]
+    public void InvalidIdnLabel_IsRejected()
+    {
+        Assert.False(AnyConnectGateway.TryParse(new string('я', 64) + ".ru", out _));
+    }
 
     [Fact]
     public void Length_512IsAccepted_513IsRejected()

@@ -25,6 +25,17 @@ internal sealed class CliArgs(string[] values)
     public int IntOption(string name, int fallback) =>
         int.TryParse(Option(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : fallback;
 
+    public int NonNegativeIntOption(string name, int fallback)
+    {
+        if (Option(name) is not { } raw)
+        {
+            return fallback;
+        }
+
+        return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            ? value : throw new ArgumentException($"Параметр {name} требует целое неотрицательное число.");
+    }
+
     public bool OnlyFlags(params string[] allowed) => values.All(v => allowed.Contains(v, StringComparer.OrdinalIgnoreCase));
 
     public bool Flag(string name) => values.Any(v => string.Equals(v, name, StringComparison.OrdinalIgnoreCase));

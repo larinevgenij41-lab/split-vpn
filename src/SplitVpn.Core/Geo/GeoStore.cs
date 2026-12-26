@@ -257,7 +257,7 @@ public sealed class GeoStore
         OnCorrupt);
 
     /// <summary>Делает ревизию активной. Сохранённая, но не упомянутая в состоянии ревизия удаляется при следующей фиксации.</summary>
-    public GeoStoreState Activate(string id, bool skipReplaced = false)
+    public GeoStoreState Activate(string id, bool skipReplaced = false, bool activeDamaged = false)
     {
         if (!HasRevision(id))
         {
@@ -276,10 +276,11 @@ public sealed class GeoStore
         // самая свежая из восстановленных после повреждения состояния) старше только что применённой, и её
         // позднее подтверждение откатило бы список. В пропускаемые она не попадает: если источник всё ещё
         // отдаёт её, следующая проверка сравнит её с новой активной.
+        var previous = activeDamaged ? state.Previous : state.Active ?? state.Previous;
         var updated = state with
         {
             Active = id,
-            Previous = state.Active ?? state.Previous,
+            Previous = previous == id ? null : previous,
             Pending = null,
             PendingReason = null,
             Skipped = skipped.Where(s => s != id).ToList(),
@@ -313,7 +314,12 @@ public sealed class GeoStore
         }
 
         var skipped = AddSkipped(state.Skipped, state.Active).Where(s => s != state.Previous).ToList();
-        return Commit(state with { Active = state.Previous, Previous = null, Skipped = skipped });
+        // Ожидавшая версия сравнивалась с базой до отката. Следующая проверка оценит её заново.
+        return Commit(state with
+        {
+            Active = state.Previous, Previous = null, Skipped = skipped,
+            Pending = null, PendingReason = null, LastETag = null, LastETagUrl = null,
+        });
     }
 
     // Ранее скачанная версия могла быть пропущена: после разрешения нужен её текст, а не HTTP 304.

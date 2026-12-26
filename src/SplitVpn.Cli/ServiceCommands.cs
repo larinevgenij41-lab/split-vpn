@@ -32,23 +32,28 @@ internal static class ServiceCommands
         return 0;
     });
 
-    public static Task<int> EventsAsync(CliArgs args) => WithClientAsync(async client =>
+    public static Task<int> EventsAsync(CliArgs args)
     {
         long since = 0;
         if (args.Option("--since") is { } raw && (!long.TryParse(raw, System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out since) || since < 0))
         {
             Console.Error.WriteLine("--since требует неотрицательный номер события.");
-            return 2;
-        }
-        var events = Expect<List<ServiceEvent>>(await SendAsync(client, new GetEventsRequest(since)));
-        foreach (var e in events.TakeLast(args.IntOption("--last", 50)))
-        {
-            Console.WriteLine(Text.Inv($"{e.Id,5} {e.TimeUtc.ToLocalTime():dd.MM HH:mm:ss} {e.Level,-8} {e.Text}"));
+            return Task.FromResult(CliExit.Usage);
         }
 
-        return 0;
-    });
+        var last = args.NonNegativeIntOption("--last", 50);
+        return WithClientAsync(async client =>
+        {
+            var events = Expect<List<ServiceEvent>>(await SendAsync(client, new GetEventsRequest(since)));
+            foreach (var e in events.TakeLast(last))
+            {
+                Console.WriteLine(Text.Inv($"{e.Id,5} {e.TimeUtc.ToLocalTime():dd.MM HH:mm:ss} {e.Level,-8} {e.Text}"));
+            }
+
+            return 0;
+        });
+    }
 
     public static Task<int> AdaptersAsync(CliArgs args) => WithClientAsync(async client =>
     {

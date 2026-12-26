@@ -28,7 +28,8 @@ public readonly record struct AnyConnectGateway(string Host, ushort Port, string
     {
         gateway = default;
         looseIpv4 = false;
-        if (string.IsNullOrWhiteSpace(text) || text.Length > 512 || text.Any(char.IsWhiteSpace))
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 512 || text.Contains('\\')
+            || text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
         {
             return false;
         }
@@ -45,12 +46,26 @@ public readonly record struct AnyConnectGateway(string Host, ushort Port, string
             return false;
         }
 
+        // Uri нормализует пустой порт в 443, а пустой логин даёт пустую строку UserInfo.
+        var authority = AuthorityText(candidate);
+        if (authority.Contains('@') || authority.EndsWith(":".AsSpan(), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         // Остальная программа принимает IPv4 только строго (Ipv4.TryParse), а строгая запись совпадает с
         // канонической формой Uri. Иная запись хоста-IPv4 - сокращённая, восьмеричная, шестнадцатеричная или одно
         // число - молча стала бы другим адресом: «010.0.0.1» - 8.0.0.1.
-        if (uri.HostNameType == UriHostNameType.IPv4 && !string.Equals(HostText(candidate), uri.Host, StringComparison.Ordinal))
+        var colon = authority.LastIndexOf(':');
+        var host = colon >= 0 ? authority[..colon] : authority;
+        if (uri.HostNameType == UriHostNameType.IPv4 && !host.SequenceEqual(uri.Host))
         {
             looseIpv4 = true;
+            return false;
+        }
+
+        if (!System.Text.Ascii.IsValid(uri.IdnHost))
+        {
             return false;
         }
 
@@ -58,17 +73,10 @@ public readonly record struct AnyConnectGateway(string Host, ushort Port, string
         return true;
     }
 
-    /// <summary>Хост как он записан: между «://» и портом, путём, запросом или фрагментом (учётные данные уже отвергнуты).</summary>
-    private static string HostText(string candidate)
+    private static ReadOnlySpan<char> AuthorityText(string candidate)
     {
         var authority = candidate.AsSpan(candidate.IndexOf("://", StringComparison.Ordinal) + 3);
         var end = authority.IndexOfAny("/\\?#");
-        if (end >= 0)
-        {
-            authority = authority[..end];
-        }
-
-        var colon = authority.LastIndexOf(':');
-        return (colon >= 0 ? authority[..colon] : authority).ToString();
+        return end >= 0 ? authority[..end] : authority;
     }
 }

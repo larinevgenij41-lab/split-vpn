@@ -93,8 +93,10 @@ public sealed partial class CoordinatorTests
             ? [Ipv4.Parse("192.168.1.53")] : inner.DhcpDnsServers(interfaceGuid);
     }
 
-    [Fact]
-    public async Task Review_DisablingAutoDownloadDuringCheckMustBeRespected()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Review_DisablingAutoDownloadDuringCheckMustBeRespected(bool autoCheck, bool autoDownload)
     {
         var source = new UpdateSource(Manifest());
         var coordinator = await UpdatingAsync(source);
@@ -103,7 +105,7 @@ public sealed partial class CoordinatorTests
         await coordinator.TickAsync(CancellationToken.None);
         await coordinator.HandleRequestAsync(new SaveSettingsRequest(coordinator.Settings with
         {
-            AppUpdate = coordinator.Settings.AppUpdate with { AutoDownload = false },
+            AppUpdate = coordinator.Settings.AppUpdate with { AutoCheck = autoCheck, AutoDownload = autoDownload },
         }), CancellationToken.None);
         gate.Set();
         await PumpAsync(coordinator);

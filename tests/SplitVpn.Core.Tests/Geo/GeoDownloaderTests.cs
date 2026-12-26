@@ -22,6 +22,17 @@ public class GeoDownloaderTests
     }
 
     [Fact]
+    public async Task PartialListThatPassesValidation_IsNotUsed()
+    {
+        var handler = new ScriptedHandler(request => request.RequestUri == LoyalsoldierSource.Primary
+            ? new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(Body) }
+            : ScriptedHandler.Ok(Body));
+        var result = await Downloader(handler).FetchAsync(new LoyalsoldierSource(), null, CancellationToken.None);
+        Assert.Equal(LoyalsoldierSource.JsDelivrMirror, result.Url);
+        Assert.Equal(GeoFetchStatus.Downloaded, result.Status);
+    }
+
+    [Fact]
     public async Task NotModified_SendsIfNoneMatch()
     {
         string? sentTag = null;

@@ -193,7 +193,11 @@ internal sealed class UpdateManager(ServiceDependencies deps)
         if (settings.DeferOnMetered && deps.IsMeteredNetwork())
         {
             // Фоновая загрузка в лимитной сети откладывается на час; ручная проверка остаётся доступной.
-            Save(state with { NextCheckUtc = now.AddHours(1), LastResult = "Отложено: лимитная сеть." });
+            Save(state with
+            {
+                LastCheckUtc = state.LastCheckUtc > now ? null : state.LastCheckUtc,
+                NextCheckUtc = now.AddHours(1), LastResult = "Отложено: лимитная сеть.",
+            });
             return Task.CompletedTask;
         }
 
@@ -500,7 +504,7 @@ internal sealed class UpdateManager(ServiceDependencies deps)
             var current = coordinator.Settings.AppUpdate;
             if (State.Phase != UpdatePhase.Available || !SamePackage(State, download)
                 || !current.AutoDownload || AutoDownloadSuspended(State) || !coordinator.NetworkPathAllowed
-                || (!force && current.DeferOnMetered && deps.IsMeteredNetwork()))
+                || (!force && (!current.AutoCheck || (current.DeferOnMetered && deps.IsMeteredNetwork()))))
             {
                 return null;
             }
@@ -814,11 +818,28 @@ internal sealed class UpdateManager(ServiceDependencies deps)
     private async Task<IpcResponse> DownloadCoreAsync(Coordinator coordinator, UpdateState state, DownloadOrigin origin, CancellationToken cancellationToken)
     {
         var fileName = state.PackageFileName!;
-        var urls = state.PackageUrls.Select(u => new Uri(u)).ToList();
+        // Повреждённый адрес в сохранённом состоянии не должен оставлять фазу «Загрузка» навсегда.
+        var urls = new List<Uri>();
+        foreach (var text in state.PackageUrls ?? [])
+        {
+            if (Uri.TryCreate(text, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
+            {
+                urls.Add(url);
+            }
+        }
         Interlocked.Exchange(ref _downloaded, state.DownloadedBytes);
 
         PackageDownloadResult result;
-        if (_store.RedirectionProblem() is { } redirected)
+        if (urls.Count == 0)
+        {
+            result = new PackageDownloadResult
+            {
+                Failure = Core.Net.FetchFailure.Network,
+                Message = "Нет доступных адресов установщика. Проверьте обновления заново.",
+                Bytes = state.DownloadedBytes,
+            };
+        }
+        else if (_store.RedirectionProblem() is { } redirected)
         {
             result = new PackageDownloadResult { Failure = Core.Net.FetchFailure.Network, Message = redirected };
         }

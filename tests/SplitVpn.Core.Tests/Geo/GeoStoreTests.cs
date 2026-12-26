@@ -78,6 +78,21 @@ public sealed class GeoStoreTests : IDisposable
     }
 
     [Fact]
+    public void Rollback_DropsPendingComparedAgainstReplacedRevision()
+    {
+        var store = new GeoStore(_root);
+        store.Activate(Save(store, "first"));
+        store.Activate(Save(store, "second"));
+        var candidate = Save(store, "held");
+        store.SetPending(candidate, "изменение покрытия");
+        var state = store.Rollback()!;
+        Assert.Null(state.Pending);
+        Assert.Null(state.PendingReason);
+        Assert.DoesNotContain(candidate, state.Skipped);
+        Assert.False(store.HasRevision(candidate));
+    }
+
+    [Fact]
     public void Import_SkipsReplacedRevision_AndEvaluatorHonoursSkip()
     {
         var store = new GeoStore(_root);
