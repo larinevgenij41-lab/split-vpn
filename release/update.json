@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "product": "SplitVpn",
+  "version": "1.0.0",
+  "tag": "v1.0.0",
+  "releasedUtc": "2026-12-27T10:12:37Z",
+  "expiresUtc": "2027-02-25T10:12:37Z",
+  "package": {
+    "fileName": "SplitVpn-1.0.0.msi",
+    "size": 75452941,
+    "sha256": "7c4cd90f2a3e54fc31445f1db12bc323b0b49cfebeffb30f4bb79600cbcff61e",
+    "urls": [
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/download/v1.0.0/SplitVpn-1.0.0.msi",
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/latest/download/SplitVpn-1.0.0.msi"
+    ]
+  },
+  "notes": "В SplitVpn 1.0.0 можно импортировать WireGuard, просмотреть изменения маршрутов перед сохранением и вернуть правила из истории. Для знакомых сетей можно назначить VPN или блокировку. На странице «Диагностика» появилась локальная проверка утечек.",
+  "notesUrl": "https://github.com/larinevgenij41-lab/split-vpn/releases/tag/v1.0.0",
+  "kid": "sv-2026-09-2"
+}
