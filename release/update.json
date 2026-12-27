@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "product": "SplitVpn",
+  "version": "1.0.1",
+  "tag": "v1.0.1",
+  "releasedUtc": "2026-12-27T11:07:06Z",
+  "expiresUtc": "2027-02-25T11:07:06Z",
+  "package": {
+    "fileName": "SplitVpn-1.0.1.msi",
+    "size": 75469332,
+    "sha256": "e6bc1d625f7df723743ef4f7e8bca93134d0a60694402ca3656f4fcd6748d3e6",
+    "urls": [
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/download/v1.0.1/SplitVpn-1.0.1.msi",
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/latest/download/SplitVpn-1.0.1.msi"
+    ]
+  },
+  "notes": "SplitVpn 1.0.1 закрывает неподдерживаемый путь IPv6 через адаптеры WireGuard и SSH и уточняет, когда разрешены прямые DNS-запросы при обрыве VPN.",
+  "notesUrl": "https://github.com/larinevgenij41-lab/split-vpn/releases/tag/v1.0.1",
+  "kid": "sv-2026-09-2"
+}
