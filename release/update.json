@@ -1,20 +1,20 @@
 {
   "schema": 1,
   "product": "SplitVpn",
-  "version": "0.21.5",
-  "tag": "v0.21.5",
-  "releasedUtc": "2026-12-26T16:57:20Z",
-  "expiresUtc": "2027-02-24T16:57:20Z",
+  "version": "0.23.0",
+  "tag": "v0.23.0",
+  "releasedUtc": "2026-12-27T07:12:40Z",
+  "expiresUtc": "2027-02-25T07:12:40Z",
   "package": {
-    "fileName": "SplitVpn-0.21.5.msi",
-    "size": 75424278,
-    "sha256": "d1b5bb98104526dcce7821a4a7e065886794a69cf5491dc9a774c4dc5a2f9382",
+    "fileName": "SplitVpn-0.23.0.msi",
+    "size": 75444758,
+    "sha256": "6d753b22314b1eda1d3ce047ca27d0623915947d518ad2408d870e2e4fc01938",
     "urls": [
-      "https://github.com/larinevgenij41-lab/split-vpn/releases/download/v0.21.5/SplitVpn-0.21.5.msi",
-      "https://github.com/larinevgenij41-lab/split-vpn/releases/latest/download/SplitVpn-0.21.5.msi"
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/download/v0.23.0/SplitVpn-0.23.0.msi",
+      "https://github.com/larinevgenij41-lab/split-vpn/releases/latest/download/SplitVpn-0.23.0.msi"
     ]
   },
-  "notes": "В версии 0.21.5 исправлены докачка установщика, восстановление списков сетей и выбор адресов из кеша DNS.",
-  "notesUrl": "https://github.com/larinevgenij41-lab/split-vpn/releases/tag/v0.21.5",
+  "notes": "В версии 0.23.0 появился монитор TCP-соединений. Теперь можно увидеть, какие программы обмениваются данными и через какой туннель идёт соединение. При выборе резерва служба учитывает доступность контрольных адресов.",
+  "notesUrl": "https://github.com/larinevgenij41-lab/split-vpn/releases/tag/v0.23.0",
   "kid": "sv-2026-09-2"
 }
