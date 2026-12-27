@@ -719,6 +719,7 @@ public sealed partial class Coordinator
 
         // В фоновую задачу уходят только значения: Facts и настройки принадлежат очереди актора.
         var foreignTargets = ForeignTargetsOf(tunnel);
+        var measure = foreignTargets.Count > 0;
         if (foreignTargets.Count == 0 && _settings.DefaultTarget.IsGroup(out var groupId)
             && _settings.Group(groupId) is { Mode: BalanceMode.Failover } group && group.Members.Contains(tunnel.ProfileId)
             && !string.IsNullOrWhiteSpace(_settings.CheckTargets.Foreign))
@@ -749,12 +750,15 @@ public sealed partial class Coordinator
         var generation = tunnel.VerifyGeneration = ++_attemptGeneration;
         _ = Task.Run(async () =>
         {
-            var foreign = false;
+            var foreign = ProbeVerdict.Failed;
+            var elapsed = TimeSpan.Zero;
             var russianOk = true;
             try
             {
+                var started = _deps.Time.GetTimestamp();
                 foreign = await ProbeAsync(foreignTargets, tunnelAddresses, probeToken);
-                russianOk = russianTargets.Count == 0 || await ProbeAsync(russianTargets, primaryAddresses, probeToken);
+                elapsed = _deps.Time.GetElapsedTime(started);
+                russianOk = russianTargets.Count == 0 || await ProbeAsync(russianTargets, primaryAddresses, probeToken) != ProbeVerdict.Failed;
             }
             catch (OperationCanceledException) when (probeToken.IsCancellationRequested) { return; }
             catch (Exception ex)
@@ -764,7 +768,8 @@ public sealed partial class Coordinator
                 _deps.Logger.LogWarning(ex, "Проверка готовности «{Name}» прервана", name);
             }
 
-            await EnqueueAsync("VerifyFinished", () => OnVerifyFinishedAsync(profileId, generation, foreign, russianOk, CancellationToken.None));
+            await EnqueueAsync("VerifyFinished", () => OnVerifyFinishedAsync(profileId, generation,
+                foreign != ProbeVerdict.Failed, russianOk, CancellationToken.None, measure ? elapsed : null, foreign == ProbeVerdict.Refused));
         });
     }
 
@@ -775,7 +780,8 @@ public sealed partial class Coordinator
     /// </summary>
     /// <param name="russianOk">Ответила ли российская контрольная цель напрямую; null - проба её не проверяла (туннель SSH),
     /// и предупреждение, выставленное пробой другого туннеля, остаётся как есть.</param>
-    internal async Task OnVerifyFinishedAsync(Guid profileId, int generation, bool foreign, bool? russianOk, CancellationToken cancellationToken)
+    internal async Task OnVerifyFinishedAsync(Guid profileId, int generation, bool foreign, bool? russianOk,
+        CancellationToken cancellationToken, TimeSpan? elapsed = null, bool refused = false)
     {
         if (Facts.Tunnels.GetValueOrDefault(profileId) is not { } tunnel || generation != tunnel.VerifyGeneration)
         {
@@ -786,6 +792,11 @@ public sealed partial class Coordinator
         if (_state.Intent != Intent.Connected || !tunnel.IsUp || tunnel.Verified || tunnel.HangUpPending)
         {
             return;
+        }
+
+        if (elapsed is { } duration)
+        {
+            tunnel.Quality.Record(_deps.Time.GetUtcNow(), duration, foreign && !refused, refused);
         }
 
         if (foreign)
@@ -1031,7 +1042,7 @@ public sealed partial class Coordinator
     /// может и цель, которую сервер просто не выпускает (порт 80 только через прокси). Разрыв этого не исправил бы,
     /// поэтому такой туннель считается рабочим, а в журнал службы пишется предупреждение. Цели проверяются одновременно.
     /// </summary>
-    private async Task<bool> ProbeAsync(IReadOnlyList<CheckTarget> targets, IReadOnlyList<uint> expectedLocal, CancellationToken cancellationToken)
+    private async Task<ProbeVerdict> ProbeAsync(IReadOnlyList<CheckTarget> targets, IReadOnlyList<uint> expectedLocal, CancellationToken cancellationToken)
     {
         var bind = expectedLocal.Count > 0 ? expectedLocal[0] : (uint?)null;
         using var done = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -1048,7 +1059,7 @@ public sealed partial class Coordinator
                 switch (await finished)
                 {
                     case ProbeVerdict.Connected:
-                        return true;
+                        return ProbeVerdict.Connected;
                     case ProbeVerdict.Refused:
                         refused.Add(target);
                         break;
@@ -1070,7 +1081,7 @@ public sealed partial class Coordinator
                 string.Join(", ", refused), string.Join(", ", silent));
         }
 
-        return refused.Count > 0;
+        return refused.Count > 0 ? ProbeVerdict.Refused : ProbeVerdict.Failed;
     }
 
     /// <param name="outer">Внешний предел проб; его срабатывание пишется в журнал, а отмена из-за ответа другой цели - нет.</param>

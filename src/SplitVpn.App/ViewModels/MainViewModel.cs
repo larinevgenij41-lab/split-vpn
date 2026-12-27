@@ -72,12 +72,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Connections = new ConnectionsViewModel(this);
         Routing = new RoutingViewModel(this);
         CheckAddress = new CheckAddressViewModel(this);
+        Traffic = new TrafficViewModel(this);
         Protection = new ProtectionViewModel(this);
         Settings = new SettingsViewModel(this);
         Settings.LoadPreferences(preferences);
         Diagnostics = new DiagnosticsViewModel(this);
         About = new AboutViewModel(this);
-        Pages = [Home, Connections, Routing, CheckAddress, Protection, Settings, Diagnostics, About];
+        Pages = [Home, Connections, Routing, CheckAddress, Traffic, Protection, Settings, Diagnostics, About];
         foreach (var page in Pages)
         {
             page.PropertyChanged += OnPageChanged;
@@ -111,6 +112,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public RoutingViewModel Routing { get; }
 
     public CheckAddressViewModel CheckAddress { get; }
+
+    public TrafficViewModel Traffic { get; }
 
     public ProtectionViewModel Protection { get; }
 
@@ -533,6 +536,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnCurrentPageChanged(PageViewModel value)
     {
+        if (value != Traffic) { Traffic.ClearSnapshot(); }
         value.ClearSuccessMessage();
         _ = value.OnOpenedAsync();
     }

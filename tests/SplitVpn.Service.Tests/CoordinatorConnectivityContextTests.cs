@@ -10,6 +10,66 @@ namespace SplitVpn.Service.Tests;
 
 public sealed partial class CoordinatorTests
 {
+    [Fact]
+    public async Task Quality_FailoverMovesRoutesAndDnsTogetherWithoutDisconnecting()
+    {
+        var second = SecondProfile();
+        var group = new TunnelGroupSetting { Name = "Резерв", Members = [_profile.Id, second.Id], Mode = BalanceMode.Failover };
+        SaveSettings(Settings() with { Profiles = [_profile, second], Groups = [group], DefaultTarget = RouteTarget.Group(group.Id) });
+        var coordinator = await StartAsync();
+        await ConnectAsync(coordinator);
+        var main = coordinator.Facts.Tunnels[_profile.Id];
+        var backup = coordinator.Facts.Tunnels[second.Id];
+        var address = Ipv4.Parse("1.1.1.1");
+        await coordinator.RecordQualityAsync(main, TimeSpan.FromMilliseconds(40), true);
+        await coordinator.RecordQualityAsync(main, TimeSpan.Zero, false, true);
+        await coordinator.RecordQualityAsync(main, TimeSpan.Zero, false);
+        Assert.Same(main, coordinator.DnsAnchor);
+        await coordinator.RecordQualityAsync(main, TimeSpan.Zero, false);
+        Assert.Same(backup, coordinator.DnsAnchor);
+        Assert.Equal(second.Id, coordinator.Facts.Policy!.Classify(address).Tunnel);
+        Assert.Equal(0, _world.Ras.HangUps);
+        Assert.True(coordinator.BuildStatus().Tunnels.Single(t => t.ProfileId == main.ProfileId).Quality!.Degraded);
+        await coordinator.RecordQualityAsync(main, TimeSpan.FromMilliseconds(30), true);
+        Assert.Same(backup, coordinator.DnsAnchor);
+        await coordinator.RecordQualityAsync(main, TimeSpan.FromMilliseconds(29), true);
+        Assert.Same(main, coordinator.DnsAnchor);
+        Assert.Equal(main.ProfileId, coordinator.Facts.Policy.Classify(address).Tunnel);
+    }
+
+    [Fact]
+    public async Task Quality_RefusalsWhileReceivingTrafficSwitchGroupWithoutHangup()
+    {
+        var second = SecondProfile();
+        var group = new TunnelGroupSetting { Name = "Резерв", Members = [_profile.Id, second.Id], Mode = BalanceMode.Failover };
+        SaveSettings(Settings() with { Profiles = [_profile, second], Groups = [group], DefaultTarget = RouteTarget.Group(group.Id) });
+        var coordinator = await StartAsync();
+        await ConnectAsync(coordinator);
+        _world.Probes.TunnelRefusesTarget = true;
+        for (var i = 1; i <= 3; i++)
+        {
+            _world.Ras.Counters = new SplitVpn.Windows.Ras.RasStatistics(100, (ulong)i * 500, TimeSpan.FromSeconds(i * 31));
+            _world.Time.Advance(TimeSpan.FromSeconds(31));
+            await TickAsync(coordinator);
+            await PumpAsync(coordinator);
+        }
+        Assert.Contains(coordinator.BuildStatus().Warnings, w => w.Code == "group-quality");
+        Assert.Equal(second.Id, coordinator.Facts.Policy!.Classify(Ipv4.Parse("1.1.1.1")).Tunnel);
+        Assert.Equal(0, _world.Ras.HangUps);
+    }
+
+    [Fact]
+    public void Quality_WindowIsBoundedAndPermanentRefusalDoesNotDemote()
+    {
+        var quality = new TunnelQuality();
+        for (var i = 0; i < 24; i++) { quality.Record(_world.Time.GetUtcNow(), TimeSpan.Zero, false, true); }
+        Assert.False(quality.Degraded);
+        quality.Record(_world.Time.GetUtcNow(), TimeSpan.FromMilliseconds(35), true);
+        Assert.Equal(20, quality.Last!.Samples);
+        Assert.Equal(19, quality.Last.Failures);
+        Assert.Equal(35, quality.Last.ResponseMs);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

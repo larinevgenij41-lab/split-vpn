@@ -46,6 +46,7 @@ internal static class SelfTest
             ? Core.Ipc.IpcResponse.Success()
             : Core.Ipc.IpcResponse.Failure(Core.Ipc.IpcErrorCodes.Failed, "Изолированная проверка интерфейса.")));
         var main = new MainViewModel(connection, preferences);
+        main.Traffic.Paused = true;
         Log("Модель создана.");
         var window = new MainWindow
         {
@@ -676,13 +677,19 @@ internal static class SelfTest
             foreach (var pageType in PageProvider.Factories.Keys)
             {
                 window.Navigation.Navigate(pageType);
+                if (pageType == typeof(TrafficPage))
+                {
+                    main.Traffic.Tunnels = [new TrafficSummary("Офис", "За сеанс ↑ 2 МБ   ↓ 140 МБ", "Проверка в 10:27 · 38 мс · неудачных проверок 1 из 20")];
+                    main.Traffic.Rows = [new TrafficRow("Браузер · 1234", "198.51.100.1:443", "192.0.2.10:56000", "Офис", "198.51.100.1", true)];
+                    main.Traffic.Summary = "Показано 1 из 1";
+                }
                 Settle(root);
                 CheckColumns(root, errors);
                 Shot(root, shots, $"viewport-{viewportWidth}-{pageType.Name}");
             }
         }
 
-        Log("Адаптивная компоновка: 8 страниц при ширине 1080, 760, 640 и 1440.");
+        Log($"Адаптивная компоновка: {PageProvider.Factories.Count} страниц при ширине 1080, 760, 640 и 1440.");
         window.AllowClose = true;
         window.Close();
         main.Dispose();

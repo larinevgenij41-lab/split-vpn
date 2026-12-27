@@ -1165,6 +1165,12 @@ internal static class ServiceCommands
         Console.WriteLine($"Намерение: {status.Intent}; защита: {(status.ProtectionActive ? "включена" : status.ProtectionSuspended ? "приостановлена" : "выключена")}; профиль: {status.ProfileName ?? "—"}");
         Console.WriteLine($"Адаптер: {status.PrimaryAdapterName ?? "—"}; VPN-адрес: {status.VpnAddress ?? "—"}; сервер: {status.ServerAddress}");
         Console.WriteLine(Text.Inv($"База: {status.GeoRevision?[..Math.Min(12, status.GeoRevision.Length)] ?? "нет"} ({status.GeoV4Count} v4); передано {status.BytesSent} / принято {status.BytesReceived} байт"));
+        foreach (var tunnel in status.Tunnels)
+        {
+            if (tunnel.Quality is not { } q) { continue; }
+            var result = q.ResponseMs is { } ms ? Text.Inv($"{ms} мс") : q.Refused ? "отказ в соединении" : "нет ответа";
+            Console.WriteLine(Text.Inv($"{tunnel.Name} · {q.CheckedUtc.ToLocalTime():HH:mm:ss} · {result} · неудачных проверок {q.Failures} из {q.Samples}"));
+        }
         if (status.GeoPendingRevision is { } geo) { Console.WriteLine($"Ждёт подтверждения RU-база {geo}"); }
         if (status.Bypass?.PendingRevision is { } bypass) { Console.WriteLine($"Ждёт подтверждения список обхода {bypass}"); }
         if (status.ErrorText is not null)

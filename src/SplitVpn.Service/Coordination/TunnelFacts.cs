@@ -287,6 +287,8 @@ internal sealed class TunnelFacts(Guid profileId, string entryName)
     /// <summary>Проба контроля работающего сеанса идёт в фоновой задаче (см. Coordinator.LinkWatch).</summary>
     public bool LinkWatchRunning { get; set; }
 
+    public TunnelQuality Quality { get; private set; } = new();
+
     /// <summary>Пробы контроля, не прошедшие подряд.</summary>
     public int LinkWatchFailures { get; set; }
 
@@ -307,6 +309,7 @@ internal sealed class TunnelFacts(Guid profileId, string entryName)
 
     public void ResetVerification()
     {
+        Quality = new();
         LinkWatchCancellation?.Cancel();
         LinkWatchCancellation?.Dispose();
         LinkWatchCancellation = null;

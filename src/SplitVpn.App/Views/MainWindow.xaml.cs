@@ -161,10 +161,10 @@ public partial class MainWindow : FluentWindow
     /// Ниже этой высоты окна в свёрнутом меню пункты становятся ниже (<see cref="LowMenuItemHeight"/>): иначе при
     /// минимальной высоте окна «Диагностика» уходит в прокрутку меню, а её полоса у WPF-UI видна только при наведении.
     /// </summary>
-    internal const double LowMenuHeight = 480;
+    internal const double LowMenuHeight = 528;
 
-    /// <summary>Высота пункта меню в низком окне (обычная — 40): шесть пунктов и подвал помещаются при высоте окна 440.</summary>
-    internal const double LowMenuItemHeight = 34;
+    /// <summary>Семь пунктов и подвал помещаются при минимальной высоте окна 440.</summary>
+    internal const double LowMenuItemHeight = 29;
 
     /// <summary>
     /// В узком или низком окне меню сворачивается до значков; при расширении раскрывается снова (только при переходе

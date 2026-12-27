@@ -404,6 +404,7 @@ public sealed partial class Coordinator
         _ = Task.Run(async () =>
         {
             var alive = false;
+            var started = _deps.Time.GetTimestamp();
             try
             {
                 alive = await _deps.SshTunnel.ProbeAsync(route.Servers, route.InterfaceIndex, token);
@@ -415,7 +416,8 @@ public sealed partial class Coordinator
                 _deps.Logger.LogWarning(ex, "Проверка готовности «{Name}» прервана", name);
             }
 
-            await EnqueueAsync("VerifyFinished", () => OnVerifyFinishedAsync(profileId, generation, alive, russianOk: null, CancellationToken.None));
+            var duration = _deps.Time.GetElapsedTime(started);
+            await EnqueueAsync("VerifyFinished", () => OnVerifyFinishedAsync(profileId, generation, alive, russianOk: null, CancellationToken.None, duration));
         });
     }
 
@@ -496,6 +498,7 @@ public sealed partial class Coordinator
             _ = Task.Run(async () =>
             {
                 var alive = false;
+                var started = _deps.Time.GetTimestamp();
                 try
                 {
                     alive = await _deps.SshTunnel.ProbeAsync(route.Servers, route.InterfaceIndex, token);
@@ -506,7 +509,8 @@ public sealed partial class Coordinator
                     _deps.Logger.LogWarning(ex, "Контроль связи «{Name}» прерван", name);
                 }
 
-                await EnqueueAsync("SshHealth", () => OnSshHealthAsync(profileId, generation, alive, CancellationToken.None, pathGeneration));
+                var duration = _deps.Time.GetElapsedTime(started);
+                await EnqueueAsync("SshHealth", () => OnSshHealthAsync(profileId, generation, alive, CancellationToken.None, pathGeneration, duration));
             });
         }
 
@@ -514,7 +518,8 @@ public sealed partial class Coordinator
         return false;
     }
 
-    internal async Task OnSshHealthAsync(Guid profileId, int generation, bool alive, CancellationToken cancellationToken, int? pathGeneration = null)
+    internal async Task OnSshHealthAsync(Guid profileId, int generation, bool alive, CancellationToken cancellationToken,
+        int? pathGeneration = null, TimeSpan? duration = null)
     {
         if (Facts.Tunnels.GetValueOrDefault(profileId) is not { Ssh: { } link } tunnel || link.Generation != generation)
         {
@@ -526,6 +531,12 @@ public sealed partial class Coordinator
         if (pathGeneration.HasValue && pathGeneration != link.PathGeneration)
         {
             return;
+        }
+
+        if (duration.HasValue && tunnel.Verified && _state.Intent == Intent.Connected)
+        {
+            await RecordQualityAsync(tunnel, duration.Value, alive);
+            if (tunnel.Ssh != link || pathGeneration != link.PathGeneration) { return; }
         }
 
         if (alive)

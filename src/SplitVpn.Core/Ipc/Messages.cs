@@ -597,6 +597,8 @@ public sealed record GeoListStatusDto
 
 public sealed record TunnelStatusDto
 {
+    public TunnelQualityDto? Quality { get; init; }
+
     public Guid ProfileId { get; init; }
 
     public string Name { get; init; } = "";

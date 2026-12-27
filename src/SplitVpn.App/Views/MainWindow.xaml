@@ -79,6 +79,7 @@
                 <ui:NavigationViewItem Content="Подключения" Icon="{ui:SymbolIcon PlugConnected24}" TargetPageType="{x:Type views:ConnectionsPage}" />
                 <ui:NavigationViewItem Content="Маршрутизация" Icon="{ui:SymbolIcon Globe24}" TargetPageType="{x:Type views:RoutingPage}" />
                 <ui:NavigationViewItem Content="Проверить адрес" Icon="{ui:SymbolIcon Search24}" TargetPageType="{x:Type views:CheckAddressPage}" />
+                <ui:NavigationViewItem Content="Трафик" Icon="{ui:SymbolIcon DataUsage24}" TargetPageType="{x:Type views:TrafficPage}" />
                 <ui:NavigationViewItem Content="Защита и DNS" Icon="{ui:SymbolIcon ShieldCheckmark24}" TargetPageType="{x:Type views:ProtectionPage}" />
                 <ui:NavigationViewItem Content="Диагностика" Icon="{ui:SymbolIcon Pulse24}" TargetPageType="{x:Type views:DiagnosticsPage}" />
             </ui:NavigationView.MenuItems>

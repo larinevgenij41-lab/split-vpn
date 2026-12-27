@@ -861,7 +861,7 @@
                                             </Grid.ColumnDefinitions>
                                             <ui:TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Название группы" />
                                             <CheckBox Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center" Content="Резерв: всё через первое доступное" IsChecked="{Binding Failover}"
-                                                      ToolTip="Включено — весь трафик группы идёт через первое поднятое подключение, остальные ждут. Выключено — нагрузка делится между всеми." />
+                                                      ToolTip="Включено — группа выбирает первое готовое подключение. После трёх неудачных проверок ранее доступного пути предпочтение получает резерв. Выключено — нагрузка делится между поднятыми подключениями." />
                                             <ui:Button Grid.Column="2" Appearance="Transparent" Icon="{ui:SymbolIcon Delete24}" AutomationProperties.Name="{Binding Name, StringFormat=Удалить группу «{0}»}" ToolTip="Удалить группу"
                                                        Command="{Binding DataContext.RemoveGroupCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                                         </Grid>
@@ -937,6 +937,61 @@
                     <TextBlock Style="{StaticResource Hint}" Text="Список заблокированных в России ресурсов и ресурсов, закрытых для России. Он важнее RU-базы: адрес из обоих списков идёт по карточке «Обход блокировок». Куда его направить — карточкой на доске выше." />
                 </StackPanel>
             </ui:CardExpander>
+        </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:TrafficViewModel}">
+        <StackPanel Style="{StaticResource PageLayout}">
+            <TextBlock Style="{StaticResource PageTitle}" Text="Трафик" />
+            <TextBlock Style="{StaticResource PageSubtitle}" Text="Скорость и объём данных по туннелям. Время ответа и ошибки относятся к последним 20 проверкам контрольных целей." />
+            <ItemsControl ItemsSource="{Binding Tunnels}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ui:Card Style="{StaticResource PageCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Name}" />
+                                <TextBlock Style="{StaticResource Body}" Text="{Binding Transfer}" />
+                                <TextBlock Style="{StaticResource Hint}" Text="{Binding Quality}" />
+                            </StackPanel>
+                        </ui:Card>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource FieldLabel}" Text="Установленные TCP-соединения" Margin="0,16,0,4" />
+            <TextBlock Style="{StaticResource Hint}" Text="Туннель определяется по локальному адресу сокета. Если совпадения нет, путь неизвестен. Снимки остаются в памяти до ухода со страницы." />
+            <ui:TextBox Margin="0,12,0,8" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
+                        PlaceholderText="Процесс, PID, IP, порт или туннель" AutomationProperties.Name="Фильтр соединений" />
+            <WrapPanel Margin="0,0,0,10">
+                <ui:Button Content="Обновить" Command="{Binding ReadCommand}" Margin="0,0,12,4" />
+                <CheckBox Content="Пауза" IsChecked="{Binding Paused}" Margin="0,0,16,4" VerticalAlignment="Center" />
+                <TextBlock Style="{StaticResource Hint}" Text="{Binding SnapshotTime}" VerticalAlignment="Center" Margin="0,0,12,4" />
+                <TextBlock Style="{StaticResource Hint}" Text="{Binding Summary}" VerticalAlignment="Center" />
+            </WrapPanel>
+            <ui:ListView ItemsSource="{Binding Rows}" Height="390" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                         HorizontalContentAlignment="Stretch" AutomationProperties.Name="Соединения TCP">
+                <ui:ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="4,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,8,0">
+                                <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" TextWrapping="Wrap">
+                                    <Run Text="{Binding Application, Mode=OneWay}" /><Run Text="    ·    " /><Run Text="{Binding Tunnel, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" Text="{Binding Remote, StringFormat=Удалённый адрес  {0}}" />
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="{Binding Local, StringFormat=Локальный адрес  {0}}" />
+                            </StackPanel>
+                            <ui:Button Grid.Column="1" Content="К адресу" VerticalAlignment="Center" IsEnabled="{Binding CanCheck}"
+                                       ToolTip="Открыть IPv4 на странице «Проверить адрес»"
+                                       Command="{Binding DataContext.CheckCommand, RelativeSource={RelativeSource AncestorType=ui:ListView}}"
+                                       CommandParameter="{Binding}" />
+                        </Grid>
+                    </DataTemplate>
+                </ui:ListView.ItemTemplate>
+            </ui:ListView>
         </StackPanel>
     </DataTemplate>
 

@@ -826,6 +826,8 @@ public sealed record WarningRow(string Code, string Text, string? ActionCode, st
 /// </summary>
 public sealed partial class TunnelRow(Guid profileId) : ObservableObject
 {
+    internal string? Rate { get; private set; }
+
     public Guid ProfileId { get; } = profileId;
 
     [ObservableProperty]
@@ -889,6 +891,7 @@ public sealed partial class TunnelRow(Guid profileId) : ObservableObject
         Protocol = row.Protocol;
         State = row.State;
         Detail = row.Detail;
+        Rate = row.Rate;
         Note = row.Note;
         Tone = row.Tone;
         Paused = row.Paused;
@@ -930,6 +933,11 @@ public sealed partial class TunnelRow(Guid profileId) : ObservableObject
             parts.Add(Format.Duration(DateTimeOffset.UtcNow - started));
         }
 
+        if (tunnel.State == ConnectionState.Connected && tunnel.Quality is { } quality)
+        {
+            parts.Add(Format.Quality(quality));
+        }
+
         if (tunnel.ServerNetworks is { } gateway)
         {
             // Названия протоколов шифрования неспециалисту ничего не говорят: важно, быстрый канал или запасной.
@@ -948,6 +956,7 @@ public sealed partial class TunnelRow(Guid profileId) : ObservableObject
 
         return new TunnelRow(tunnel.ProfileId)
         {
+            Rate = speed,
             Name = tunnel.Name,
             Role = tunnel.Role,
             RoleText = RoleName(tunnel.Role),
@@ -955,7 +964,8 @@ public sealed partial class TunnelRow(Guid profileId) : ObservableObject
             State = tunnel.Paused ? "Отключено" : StatusText.StateName(tunnel.State),
             Detail = string.Join(" · ", parts),
             Note = nothingRouted && !tunnel.Paused ? "на это подключение ничего не направлено" : null,
-            Tone = tunnel.Paused ? StateTone.Neutral : tone,
+            Tone = tunnel.Paused ? StateTone.Neutral
+                : tone == StateTone.Success && tunnel.Quality?.Degraded == true ? StateTone.Caution : tone,
             Paused = tunnel.Paused,
             IsAnchor = tunnel.IsAnchor,
         };

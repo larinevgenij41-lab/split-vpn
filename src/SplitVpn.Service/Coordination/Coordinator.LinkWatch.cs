@@ -26,8 +26,8 @@ public sealed partial class Coordinator
     internal const int LinkWatchFailureLimit = 2;
 
     /// <summary>
-    /// Проверка идёт только у проверенного сеанса RAS, которому политика отдала контрольную иностранную цель.
-    /// Пока от сервера приходят данные, проба не нужна и лишний трафик не создаётся.
+    /// Тишину RAS проверяем сразу, качество работающего пути RAS и AnyConnect - раз в 30 секунд.
+    /// Только тишина RAS может привести к разрыву сеанса.
     /// </summary>
     private bool StartLinkWatch()
     {
@@ -37,7 +37,7 @@ public sealed partial class Coordinator
         }
 
         var now = _deps.Time.GetUtcNow();
-        foreach (var tunnel in Facts.Tunnels.Values.Where(t => t is { Connection: not null, Verified: true, LinkWatchRunning: false, HangUpPending: false }).ToList())
+        foreach (var tunnel in Facts.Tunnels.Values.Where(t => t is { Ssh: null, Verified: true, IsUp: true, LinkWatchRunning: false, HangUpPending: false }).ToList())
         {
             if (now < tunnel.NextLinkWatchAt || tunnel.Adapter is not { IsUp: true, Addresses.Count: > 0 } adapter)
             {
@@ -46,14 +46,17 @@ public sealed partial class Coordinator
 
             var received = tunnel.Statistics?.BytesReceived;
             // Первая проверка сеанса только запоминает счётчик: сравнивать его ещё не с чем.
-            var silent = received == tunnel.LinkWatchReceived;
+            var silent = tunnel.Connection is not null && received == tunnel.LinkWatchReceived;
             tunnel.LinkWatchReceived = received;
             if (!silent)
             {
                 // Данные от сервера идут: связь есть.
                 tunnel.LinkWatchFailures = 0;
                 tunnel.NextLinkWatchAt = now + LinkWatchInterval;
-                continue;
+                if (tunnel.Quality.Last is { } last && last.CheckedUtc <= now && now - last.CheckedUtc < TimeSpan.FromSeconds(30))
+                {
+                    continue;
+                }
             }
 
             var targets = ForeignTargetsOf(tunnel);
@@ -65,19 +68,20 @@ public sealed partial class Coordinator
 
             tunnel.LinkWatchRunning = true;
             var profileId = tunnel.ProfileId;
-            var handle = tunnel.Connection!.Value;
+            var handle = tunnel.Connection;
+            var quality = tunnel.Quality;
             var name = tunnel.Name;
             var addresses = adapter.Addresses;
             var sessionToken = (tunnel.LinkWatchCancellation ??= new CancellationTokenSource()).Token;
             _ = Task.Run(async () =>
             {
-                var alive = false;
+                var verdict = ProbeVerdict.Failed;
                 var started = _deps.Time.GetTimestamp();
                 try
                 {
                     using var limit = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
                     limit.CancelAfter(LinkWatchProbeTimeout);
-                    alive = await ProbeAsync(targets, addresses, limit.Token);
+                    verdict = await ProbeAsync(targets, addresses, limit.Token);
                 }
                 catch (OperationCanceledException) when (sessionToken.IsCancellationRequested) { return; }
                 catch (OperationCanceledException) { }
@@ -92,12 +96,37 @@ public sealed partial class Coordinator
                 }
 
                 var duration = _deps.Time.GetElapsedTime(started);
-                await EnqueueAsync("LinkWatch", () => OnLinkWatchAsync(profileId, handle, alive, CancellationToken.None, duration));
+                await EnqueueAsync("LinkWatch", async () =>
+                {
+                    if (Facts.Tunnels.GetValueOrDefault(profileId) is not { } current || current.Quality != quality) { return; }
+                    current.LinkWatchRunning = false;
+                    if (_state.Intent != Intent.Connected || !current.Verified || current.HangUpPending
+                        || current.Luid != adapter.Luid || !current.Adapter!.Addresses.SequenceEqual(addresses)
+                        || !targets.SequenceEqual(ForeignTargetsOf(current))) { return; }
+
+                    await RecordQualityAsync(current, duration, verdict == ProbeVerdict.Connected, verdict == ProbeVerdict.Refused);
+                    if (silent && handle is { } ras && current.Quality == quality)
+                    {
+                        await OnLinkWatchAsync(profileId, ras, verdict != ProbeVerdict.Failed, CancellationToken.None, duration);
+                    }
+                });
             });
         }
 
         // Сверка не нужна: результат придёт в очередь отдельным событием.
         return false;
+    }
+
+    internal async Task RecordQualityAsync(TunnelFacts tunnel, TimeSpan duration, bool connected, bool refused = false)
+    {
+        var wasDegraded = tunnel.Quality.Degraded;
+        tunnel.Quality.Record(_deps.Time.GetUtcNow(), duration, connected, refused);
+        if (wasDegraded == tunnel.Quality.Degraded) { return; }
+
+        Journal(connected ? "Сведения" : "Предупреждение", connected
+            ? $"«{tunnel.Name}»: доступность контрольных целей восстановлена."
+            : $"«{tunnel.Name}»: три проверки подряд без успешного соединения. Приоритет в резервных группах снижен.");
+        await ReconcileAsync(CancellationToken.None);
     }
 
     internal async Task OnLinkWatchAsync(Guid profileId, RasConnectionHandle handle, bool alive, CancellationToken cancellationToken, TimeSpan? probeDuration = null)

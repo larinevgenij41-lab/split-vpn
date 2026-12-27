@@ -369,20 +369,27 @@ public sealed partial class Coordinator
             return [tunnel];
         }
 
-        return target.IsGroup(out var group) ? _settings.Group(group)?.Members ?? [] : [];
+        return target.IsGroup(out var group) && _settings.Group(group) is { } setting ? PreferredMembers(setting) : [];
     }
+
+    // Разрешение DNS и маршруты группы должны выбирать один и тот же туннель.
+    private IReadOnlyList<Guid> PreferredMembers(TunnelGroupSetting group) =>
+        group.Mode == BalanceMode.Failover
+            ? group.Members.OrderByDescending(id => Facts.Tunnels.GetValueOrDefault(id)?.Verified == true)
+                .ThenBy(id => Facts.Tunnels.GetValueOrDefault(id)?.Quality.Degraded == true).ToList()
+            : group.Members;
 
     /// <summary>
     /// Годные участники групп на текущий момент: при распределении — все поднятые, при резервировании —
-    /// первый поднятый. Пустой список означает, что группа недоступна целиком.
+    /// первый готовый с учётом качества. Пустой список означает, что группа недоступна целиком.
     /// </summary>
     internal IReadOnlyList<TunnelGroup> ResolveGroups()
     {
         var groups = new List<TunnelGroup>(_settings.Groups.Count);
         foreach (var group in _settings.Groups)
         {
-            var up = group.Members.Where(id => Facts.Tunnels.GetValueOrDefault(id)?.Luid is not null).ToList();
-            groups.Add(new TunnelGroup(group.Id, group.Mode == BalanceMode.Failover ? up.OrderByDescending(id => Facts.Tunnels[id].Verified).Take(1).ToList() : up));
+            var up = PreferredMembers(group).Where(id => Facts.Tunnels.GetValueOrDefault(id)?.Luid is not null);
+            groups.Add(new TunnelGroup(group.Id, (group.Mode == BalanceMode.Failover ? up.Take(1) : up).ToList()));
         }
 
         return groups;
@@ -572,6 +579,7 @@ public sealed partial class Coordinator
             SessionStartedUtc = tunnel.SessionStartedUtc,
             BytesSent = tunnel.Statistics?.BytesSent ?? 0,
             BytesReceived = tunnel.Statistics?.BytesReceived ?? 0,
+            Quality = tunnel.Quality.Last,
             ErrorCategory = tunnel.BlockingError != ErrorCategory.None ? tunnel.BlockingError : tunnel.LastErrorCategory,
             ErrorText = tunnel.LastErrorText,
             ErrorCode = tunnel.LastErrorCode,
@@ -886,6 +894,17 @@ public sealed partial class Coordinator
         foreach (var group in _settings.Groups.Where(g => g.Members.Count > 0))
         {
             var up = group.Members.Count(id => Facts.Tunnels.GetValueOrDefault(id)?.Luid is not null);
+            if (group.Mode == BalanceMode.Failover && up > 1)
+            {
+                var first = group.Members.Select(id => Facts.Tunnels.GetValueOrDefault(id)).First(t => t?.Luid is not null)!;
+                var selected = PreferredMembers(group).Select(id => Facts.Tunnels.GetValueOrDefault(id)).First(t => t?.Luid is not null)!;
+                if (first != selected && first.Quality.Degraded)
+                {
+                    yield return new StatusWarning("group-quality",
+                        $"В группе «{group.Name}» выбран резерв «{selected.Name}». Через «{first.Name}» не прошли контрольные проверки.", null);
+                    continue;
+                }
+            }
             if (up == group.Members.Count)
             {
                 continue;

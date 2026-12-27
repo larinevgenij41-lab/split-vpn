@@ -31,6 +31,8 @@ public sealed class RoutingPage(MainViewModel main) : VmPage(main.Routing);
 
 public sealed class CheckAddressPage(MainViewModel main) : VmPage(main.CheckAddress);
 
+public sealed class TrafficPage(MainViewModel main) : VmPage(main.Traffic);
+
 public sealed class ProtectionPage(MainViewModel main) : VmPage(main.Protection);
 
 public sealed class SettingsPage(MainViewModel main) : VmPage(main.Settings);
@@ -50,6 +52,7 @@ public sealed class PageProvider(MainViewModel main) : INavigationViewPageProvid
         [typeof(ConnectionsPage)] = m => new ConnectionsPage(m),
         [typeof(RoutingPage)] = m => new RoutingPage(m),
         [typeof(CheckAddressPage)] = m => new CheckAddressPage(m),
+        [typeof(TrafficPage)] = m => new TrafficPage(m),
         [typeof(ProtectionPage)] = m => new ProtectionPage(m),
         [typeof(SettingsPage)] = m => new SettingsPage(m),
         [typeof(DiagnosticsPage)] = m => new DiagnosticsPage(m),

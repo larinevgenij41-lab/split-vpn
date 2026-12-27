@@ -6,6 +6,13 @@ public static class Format
 {
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
+    public static string Quality(Core.Ipc.TunnelQualityDto quality)
+    {
+        ArgumentNullException.ThrowIfNull(quality);
+        var result = quality.ResponseMs is { } ms ? $"{ms} мс" : quality.Refused ? "отказ в соединении" : "нет ответа";
+        return $"{(quality.Degraded ? "снижен приоритет · " : "")}{result} · неудачных проверок {quality.Failures} из {quality.Samples}";
+    }
+
     public static string Bytes(double value)
     {
         string[] units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
