@@ -1,0 +1,23 @@
+dtls: keep the negotiated MTU when no probe was answered
+
+probe_mtu() falls back to 576 when every probe times out and reports it as
+detected. Packets above that size are then dropped while the interface still
+uses the negotiated MTU. Same problem as
+https://gitlab.com/openconnect/openconnect/-/issues/661
+
+--- a/dtls.c
++++ b/dtls.c
+@@ -594,6 +594,13 @@
+ 			if (cur <= max)
+ 				max = cur - 1;
+ 			if (cur <= min + 1) {
++				if (min == absolute_min) {
++					/* Nothing came back at any size, so this says nothing
++					 * about the MTU: the peer is just not answering yet. */
++					vpn_progress(vpninfo, PRG_INFO,
++						     _("No response to any MTU probe; assuming negotiated MTU.\n"));
++					goto fail;
++				}
+ 				ret = min;
+ 				goto out;
+ 			}
